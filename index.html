@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Paddle Ball">
+<meta name="theme-color" content="#000000">
+<title>Paddle Ball</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#000;color:#fff;overflow:hidden;overscroll-behavior:none;
+    touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+    -webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Courier New",monospace}
+  body{position:fixed;inset:0}
+  #wrap{position:absolute;inset:0;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  #stage{position:relative;width:100%;height:100%}
+  canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none}
+
+  /* HUD */
+  #hud{position:absolute;top:6px;left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:5}
+  #hud.hidden{display:none}
+  .ib{width:32px;height:32px;padding:0;display:flex;align-items:center;justify-content:center;
+    background:#000;color:#fff;border:1.5px solid rgba(255,255,255,.55);font:inherit;font-size:15px;font-weight:700;
+    cursor:pointer;touch-action:manipulation}
+  .ib:active{background:#fff;color:#000}
+  .ib svg{width:18px;height:18px;display:block}
+
+  /* Screens */
+  .screen{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;background:rgba(0,0,0,.88);text-align:center;padding:10px}
+  .screen.hidden{display:none}
+  h1{margin:0;font-size:clamp(28px,7.5vh,52px);letter-spacing:.32em;font-weight:800;padding-left:.32em}
+  h2{margin:0;font-size:clamp(22px,6vh,40px);letter-spacing:.25em;font-weight:800;padding-left:.25em}
+  .sub{font-size:13px;letter-spacing:.2em;color:#aaa}
+  .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center}
+  .lbl{font-size:13px;letter-spacing:.2em;color:#aaa;margin-right:2px}
+  .btn{background:#000;color:#fff;border:2px solid #fff;padding:10px 18px;font:inherit;font-size:16px;font-weight:700;
+    letter-spacing:.15em;cursor:pointer;touch-action:manipulation;min-width:64px}
+  .btn.big{font-size:19px;padding:13px 26px}
+  .btn.sm{font-size:13px;padding:7px 11px;border-width:1.5px}
+  .btn.sel{background:#fff;color:#000}
+  .btn:active{background:#fff;color:#000}
+  .btn:focus-visible,.ib:focus-visible{outline:2px dashed #fff;outline-offset:3px}
+  #bigscore{font-size:clamp(26px,8vh,48px);font-weight:800;letter-spacing:.2em}
+
+  /* Help */
+  #help .box{border:2px solid #fff;padding:14px 20px;max-width:680px;width:100%;max-height:100%;overflow:auto;text-align:left;
+    touch-action:pan-y}
+  #help h3{margin:0 0 8px;text-align:center;letter-spacing:.25em}
+  #help table{border-collapse:collapse;width:100%;font-size:13px;line-height:1.35}
+  #help td{padding:3px 6px;vertical-align:top}
+  #help td:first-child{white-space:nowrap;font-weight:700;padding-right:14px}
+  #help .note{font-size:12px;color:#aaa;margin:8px 0 10px;line-height:1.4}
+  #help .c{text-align:center}
+
+  /* Rotate */
+  #rotate{z-index:30;background:#000}
+  .phone{width:44px;height:76px;border:3px solid #fff;border-radius:8px;position:relative;animation:rot 2.4s ease-in-out infinite}
+  .phone::after{content:"";position:absolute;left:50%;bottom:5px;width:10px;height:3px;background:#fff;transform:translateX(-50%)}
+  @keyframes rot{0%,25%{transform:rotate(0)}55%,85%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <canvas id="c"></canvas>
+
+  <div id="hud" class="hidden">
+    <button class="ib" id="hPause" aria-label="Pause" title="Pause (P)">
+      <svg viewBox="0 0 18 18"><rect x="4" y="3" width="3.5" height="12" fill="currentColor"/><rect x="10.5" y="3" width="3.5" height="12" fill="currentColor"/></svg>
+    </button>
+    <button class="ib" id="hMute" aria-label="Sound" title="Sound on/off (M)"></button>
+    <button class="ib" id="hHelp" aria-label="Help" title="Help (?)">?</button>
+  </div>
+
+  <div id="menu" class="screen">
+    <h1>PADDLE BALL</h1>
+    <div class="sub">FIRST TO 11 WINS</div>
+    <div class="row">
+      <button class="btn big" id="b1p">1 PLAYER</button>
+      <button class="btn big" id="b2p">2 PLAYERS</button>
+    </div>
+    <div class="row" id="diffRow">
+      <span class="lbl">CPU</span>
+      <button class="btn sm" data-d="easy">EASY</button>
+      <button class="btn sm" data-d="medium">MEDIUM</button>
+      <button class="btn sm" data-d="hard">HARD</button>
+      <button class="btn sm" data-d="unbeatable">UNBEATABLE</button>
+    </div>
+    <div class="row">
+      <button class="btn sm" id="mMute">SOUND ON</button>
+      <button class="btn sm" id="mHelp">? HELP</button>
+    </div>
+  </div>
+
+  <div id="pause" class="screen hidden">
+    <h2>PAUSED</h2>
+    <div class="row">
+      <button class="btn big" id="pResume">RESUME</button>
+      <button class="btn" id="pRestart">RESTART</button>
+      <button class="btn" id="pMenu">MENU</button>
+    </div>
+  </div>
+
+  <div id="over" class="screen hidden">
+    <h2 id="winText">YOU WIN</h2>
+    <div id="bigscore">11 - 0</div>
+    <div class="row">
+      <button class="btn big" id="oAgain">REMATCH</button>
+      <button class="btn" id="oMenu">MENU</button>
+    </div>
+  </div>
+
+  <div id="help" class="screen hidden">
+    <div class="box">
+      <h3>HOW TO PLAY</h3>
+      <table>
+        <tr><td>Touch</td><td>Drag your thumb up/down anywhere on your half of the screen. The paddle moves exactly with your thumb.</td></tr>
+        <tr><td>1 player</td><td>You are the LEFT paddle. A thumb anywhere on the screen moves it.</td></tr>
+        <tr><td>2 players</td><td>Left player uses the left half, right player the right half (both at once).</td></tr>
+        <tr><td>Keyboard</td><td>W / S = left paddle &nbsp;·&nbsp; &uarr; / &darr; = right paddle (in 1 player, either moves you)</td></tr>
+        <tr><td>Mouse</td><td>Move the mouse over the court to move the left paddle (1 player).</td></tr>
+        <tr><td>P / Esc</td><td>Pause / resume</td></tr>
+        <tr><td>M</td><td>Sound on / off</td></tr>
+        <tr><td>? or H</td><td>This help</td></tr>
+        <tr><td>1 / 2</td><td>Start 1 or 2 player game from the menu &nbsp;·&nbsp; Enter = rematch</td></tr>
+      </table>
+      <div class="note">
+        Where the ball hits your paddle sets its angle: the ends send it steep, the middle sends it flat.
+        Moving your paddle as you hit puts spin on the ball &mdash; it curves in flight and kicks when it hits a wall.
+        The ball gets a little faster with every hit in a rally. First to 11 wins.
+      </div>
+      <div class="c"><button class="btn" id="helpClose">CLOSE</button></div>
+    </div>
+  </div>
+
+  <div id="rotate" class="screen hidden">
+    <div class="phone"></div>
+    <h2 style="font-size:22px">ROTATE YOUR PHONE</h2>
+    <div class="sub">PADDLE BALL PLAYS IN LANDSCAPE</div>
+  </div>
+</div></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------------- Constants (field units: court is 500 high) ---------------- */
+const H = 500, DT = 1 / 240;
+let W = 1000;
+const PW = 12, PH = 84, INSET = 24, BR = 7;            // paddle width/height, edge inset, ball half-size
+const SERVE_SPEED = 470, SPEED_UP = 1.045, SPEED_CAP = 1300;
+const MAX_ANGLE = 55 * Math.PI / 180;                  // return angle at paddle tip
+const CLAMP_ANGLE = 64 * Math.PI / 180;                // never steeper than this
+const MAGNUS = 0.24, SPIN_DECAY = 0.35, SPIN_PER_SPEED = 1 / 1400, FRICTION = 0.12, WALL_KICK = 0.10;
+const WIN = 11;
+
+const LEVELS = {
+  easy:       { react: .34, maxV: 380,  acc: 2400,  err: 85, spin: 0,  aim: 0,   think: .30 },
+  medium:     { react: .20, maxV: 640,  acc: 4200,  err: 40, spin: .3, aim: .25, think: .22 },
+  hard:       { react: .12, maxV: 900,  acc: 7000,  err: 18, spin: .8, aim: .55, think: .14 },
+  unbeatable: { react: .03, maxV: 2600, acc: 60000, err: 0,  spin: 1,  aim: .6,  think: .05 }
+};
+
+/* ---------------- Helpers ---------------- */
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random();
+  return clamp(Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v), -2.5, 2.5); };
+const store = { get(k, d) { try { const v = localStorage.getItem('paddleball.' + k); return v === null ? d : v; } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem('paddleball.' + k, v); } catch (e) {} } };
+const touchy = () => (navigator.maxTouchPoints || 0) > 0 || matchMedia('(pointer:coarse)').matches;
+
+/* ---------------- State ---------------- */
+const cv = $('c'), ctx = cv.getContext('2d');
+let scale = 1, offX = 0, offY = 0, dpr = 1, cssW = 1, cssH = 1;
+
+const ball = { x: 0, y: H / 2, vx: 0, vy: 0, w: 0, speed: SERVE_SPEED, px: 0, py: H / 2, rot: 0, prot: 0, sq: 0, sqAxis: 0 };
+const mkPaddle = side => ({ side, x: 0, y: H / 2, ty: H / 2, prevY: H / 2, vy: 0, ai: null });
+const paddles = [mkPaddle(0), mkPaddle(1)];
+const trail = [];
+
+let mode = '1p', diff = store.get('diff', 'medium');
+if (!LEVELS[diff]) diff = 'medium';
+let muted = store.get('muted', '0') === '1';
+let score = [0, 0], phase = 'menu', phaseT = 0, serveDir = 1, simT = 0, stepCount = 0;
+let running = false, paused = false, helpFromGame = false;
+
+/* ---------------- Layout ---------------- */
+function resize() {
+  const r = cv.getBoundingClientRect();
+  cssW = Math.max(1, r.width); cssH = Math.max(1, r.height);
+  dpr = Math.min(window.devicePixelRatio || 1, 3);
+  cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+  const aspect = clamp(cssW / cssH, 1.4, 2.6);
+  const newW = H * aspect, k = newW / W;
+  ball.x *= k; ball.px *= k; for (const t of trail) t.x *= k;
+  W = newW;
+  scale = Math.min(cssH / H, cssW / W);
+  offX = (cssW - W * scale) / 2; offY = (cssH - H * scale) / 2;
+  paddles[0].x = INSET; paddles[1].x = W - INSET - PW;
+  checkOrientation();
+}
+
+/* ---------------- Audio ---------------- */
+let actx = null;
+function ensureAudio() {
+  if (!actx) {
+    try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+    try { const b = actx.createBuffer(1, 1, 22050), s = actx.createBufferSource(); s.buffer = b; s.connect(actx.destination); s.start(0); } catch (e) {}
+  }
+  if (actx.state === 'suspended') actx.resume();
+}
+function beep(f, d, vol = 0.1, when = 0) {
+  if (muted || !actx) return;
+  const t = actx.currentTime + when, o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'square'; o.frequency.setValueAtTime(f, t);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
+}
+const sndPaddle = () => beep(440 + (ball.speed - SERVE_SPEED) * 0.35, 0.06);
+const sndWall = () => beep(260, 0.045, 0.08);
+const sndScore = () => beep(150, 0.35, 0.1);
+const sndWin = () => { beep(392, .12, .1, 0); beep(523, .12, .1, .13); beep(659, .25, .1, .26); };
+
+/* Light haptic: Android vibrate; iOS 18+ Safari via the switch-checkbox trick (silently ignored elsewhere) */
+const hapLabel = (() => { const l = document.createElement('label'); l.setAttribute('aria-hidden', 'true');
+  l.style.cssText = 'position:absolute;left:-9999px;top:0;opacity:0;pointer-events:none';
+  const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.tabIndex = -1;
+  l.appendChild(i); document.body.appendChild(l); return l; })();
+function haptic() {
+  if (!touchy()) return;
+  try { if (navigator.vibrate) navigator.vibrate(8); else hapLabel.click(); } catch (e) {}
+}
+
+/* ---------------- Physics ---------------- */
+function norm(b) { const s = Math.hypot(b.vx, b.vy) || 1; b.vx *= b.speed / s; b.vy *= b.speed / s; }
+function clampAngle(b, sx) {
+  const ax = Math.abs(b.vx), ay = Math.abs(b.vy);
+  if (Math.atan2(ay, ax) > CLAMP_ANGLE) {
+    b.vx = sx * Math.cos(CLAMP_ANGLE) * b.speed;
+    b.vy = (b.vy < 0 ? -1 : 1) * Math.sin(CLAMP_ANGLE) * b.speed;
+  } else b.vx = sx * ax;
+  norm(b);
+}
+function wallKick(b, s) {           // s=+1 bottom wall, -1 top wall: spin grips the wall
+  const sx = b.vx < 0 ? -1 : 1;
+  b.vx += s * WALL_KICK * b.w * b.speed;
+  b.w *= 0.55;
+  clampAngle(b, sx);
+}
+/* Free flight for one step: Magnus curve, spin decay, wall bounces. Returns 0, or ±1 for a wall hit. */
+function moveBall(b, dt) {
+  const sx = b.vx < 0 ? -1 : 1;
+  if (b.w) {
+    const ax = -MAGNUS * b.w * b.vy, ay = MAGNUS * b.w * b.vx;   // force perpendicular to velocity
+    b.vx += ax * dt; b.vy += ay * dt;
+    clampAngle(b, sx);
+    b.w *= Math.exp(-SPIN_DECAY * dt);
+    if (Math.abs(b.w) < 1e-4) b.w = 0;
+  }
+  b.x += b.vx * dt; b.y += b.vy * dt;
+  if (b.y < BR) { b.y = 2 * BR - b.y; b.vy = Math.abs(b.vy); wallKick(b, -1); return -1; }
+  if (b.y > H - BR) { b.y = 2 * (H - BR) - b.y; b.vy = -Math.abs(b.vy); wallKick(b, 1); return 1; }
+  return 0;
+}
+/* Where will the ball centre be when it reaches x = faceX? (spinFactor: how well spin is read) */
+function predict(faceX, spinFactor) {
+  const c = { x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy, w: ball.w * spinFactor, speed: ball.speed };
+  const dir = c.vx > 0 ? 1 : -1;
+  for (let i = 0; i < 4000; i++) {
+    if ((dir > 0 && c.x >= faceX) || (dir < 0 && c.x <= faceX)) return c.y;
+    moveBall(c, DT);
+  }
+  return c.y;
+}
+function hit(p, yc, py) {
+  const dir = p.side === 0 ? 1 : -1;
+  const off = clamp((yc - py) / (PH / 2 + BR), -1, 1);
+  const ang = off * MAX_ANGLE;
+  ball.speed = Math.min(SPEED_CAP, ball.speed * SPEED_UP);
+  ball.vx = dir * Math.cos(ang) * ball.speed;
+  ball.vy = Math.sin(ang) * ball.speed + p.vy * FRICTION;   // paddle drags the ball along
+  clampAngle(ball, dir);
+  ball.w = clamp((p.side === 0 ? -1 : 1) * p.vy * SPIN_PER_SPEED, -1, 1);   // and spins it
+  ball.sq = 1; ball.sqAxis = 0;
+  sndPaddle();
+  if (!p.ai) haptic();
+}
+function paddleCollide(ox, oy) {
+  const b = ball;
+  const p = b.vx < 0 ? paddles[0] : paddles[1];
+  const left = p.side === 0;
+  const face = left ? p.x + PW : p.x;
+  const ballFront = left ? b.x - BR : b.x + BR, oldFront = left ? ox - BR : ox + BR;
+  const crossed = left ? (oldFront >= face && ballFront < face) : (oldFront <= face && ballFront > face);
+  if (crossed) {                                  // swept test against the face, paddle interpolated too
+    const t = (oldFront - face) / (oldFront - ballFront);
+    const yc = oy + (b.y - oy) * t, py = p.prevY + (p.y - p.prevY) * t;
+    if (Math.abs(yc - py) <= PH / 2 + BR) {
+      b.x = left ? face + BR : face - BR;
+      b.y = yc;
+      hit(p, yc, py);
+      return;
+    }
+  }
+  // Paddle swept onto the ball from above/below while the ball is alongside its face
+  const overlapX = left ? (b.x - BR < face && b.x > p.x + PW / 2) : (b.x + BR > face && b.x < p.x + PW / 2);
+  if (overlapX && Math.abs(b.y - p.y) < PH / 2 + BR) {
+    b.x = left ? face + BR : face - BR;
+    hit(p, b.y, p.y);
+  }
+}
+
+/* ---------------- Computer player ---------------- */
+function aiInit(p, level) {
+  p.ai = { level, target: H / 2, next: 0, coming: false, aimOff: 0, errS: 0, v: 0 };
+}
+function aiUpdate(p) {
+  const a = p.ai, L = LEVELS[a.level];
+  const coming = phase === 'play' && (p.side === 1 ? ball.vx > 0 : ball.vx < 0);
+  if (coming !== a.coming) {
+    a.next = simT + L.react * (0.75 + Math.random() * 0.5);   // reaction delay
+    if (coming) { a.aimOff = (Math.random() * 2 - 1) * L.aim * (PH / 2); a.errS = gauss(); }
+    a.coming = coming;
+  }
+  if (simT >= a.next) {
+    a.next = simT + L.think * (0.7 + Math.random() * 0.6);
+    if (coming) {
+      const face = p.side === 1 ? p.x - BR : p.x + PW + BR;
+      const dist = Math.abs(face - ball.x) / W;
+      const err = a.errS * L.err * (0.3 + dist * 1.4) * (ball.speed / 700);   // misjudgement shrinks as ball nears
+      a.target = predict(face, L.spin) + err - a.aimOff;
+    } else {
+      a.target = H / 2 + (phase === 'play' ? (ball.y - H / 2) * 0.25 : 0);  // drift back toward the middle
+    }
+  }
+  const want = clamp((a.target - p.y) * 14, -L.maxV, L.maxV);
+  a.v += clamp(want - a.v, -L.acc * DT, L.acc * DT);
+  p.y += a.v * DT;
+  if (p.y < PH / 2 || p.y > H - PH / 2) a.v = 0;
+}
+
+/* ---------------- Game flow ---------------- */
+function newGame(m) {
+  mode = m || mode;
+  score = [0, 0];
+  paddles[0].ai = null; paddles[1].ai = null;
+  if (mode === '1p') aiInit(paddles[1], diff);
+  for (const p of paddles) { p.y = p.ty = p.prevY = H / 2; p.vy = 0; }
+  serveDir = Math.random() < 0.5 ? -1 : 1;
+  startServe(1.1);
+  running = true; paused = false;
+  showScreen(null);
+  $('hud').classList.remove('hidden');
+}
+function startServe(delay) {
+  phase = 'serve'; phaseT = delay;
+  ball.x = ball.px = W / 2; ball.y = ball.py = H / 2 + (Math.random() * 2 - 1) * 60;
+  ball.vx = ball.vy = 0; ball.w = 0; ball.rot = ball.prot = 0; ball.speed = SERVE_SPEED; ball.sq = 0;
+  trail.length = 0;
+}
+function launch() {
+  const ang = (10 + Math.random() * 20) * Math.PI / 180 * (Math.random() < 0.5 ? -1 : 1);
+  ball.vx = serveDir * Math.cos(ang) * ball.speed;
+  ball.vy = Math.sin(ang) * ball.speed;
+  phase = 'play';
+}
+function pointTo(side) {
+  score[side]++;
+  sndScore();
+  serveDir = side === 0 ? 1 : -1;               // serve toward the player who lost the point
+  if (score[side] >= WIN) { phase = 'over'; phaseT = 0.7; }
+  else { phase = 'point'; phaseT = 0.6; }
+}
+function endGame() {
+  running = false;
+  const s = score[0] > score[1] ? 0 : 1;
+  $('winText').textContent = mode === '1p' ? (s === 0 ? 'YOU WIN' : 'CPU WINS') : (s === 0 ? 'LEFT WINS' : 'RIGHT WINS');
+  $('bigscore').textContent = score[0] + ' - ' + score[1];
+  $('hud').classList.add('hidden');
+  showScreen('over');
+  sndWin();
+}
+
+/* One fixed 1/240 s simulation step */
+function step() {
+  simT += DT; stepCount++;
+  for (const p of paddles) {
+    if (p.ai) { p.prevY = p.y; aiUpdate(p); }
+    p.y = clamp(p.y, PH / 2, H - PH / 2);
+    const raw = (p.y - p.prevY) / DT;
+    p.vy += (raw - p.vy) * 0.2;                   // smoothed paddle speed (used for spin)
+  }
+  ball.px = ball.x; ball.py = ball.y; ball.prot = ball.rot;
+  if (ball.sq > 0) ball.sq = Math.max(0, ball.sq - DT / 0.09);
+
+  if (phase === 'serve') { if ((phaseT -= DT) <= 0) launch(); return; }
+  if (phase === 'point') { if ((phaseT -= DT) <= 0) startServe(0.7); return; }
+  if (phase === 'over') { if ((phaseT -= DT) <= 0) { phase = 'done'; endGame(); } return; }
+  if (phase !== 'play') return;
+
+  const ox = ball.x, oy = ball.y;
+  const wall = moveBall(ball, DT);
+  ball.rot += ball.w * 14 * DT;
+  if (wall) { sndWall(); ball.sq = Math.max(ball.sq, 0.6); ball.sqAxis = 1; }
+  paddleCollide(ox, oy);
+  if (stepCount % 3 === 0) { trail.push({ x: ball.x, y: ball.y }); if (trail.length > 7) trail.shift(); }
+  if (ball.x < -BR * 4) pointTo(1);
+  else if (ball.x > W + BR * 4) pointTo(0);
+}
+
+/* ---------------- Input ---------------- */
+const pointers = new Map();
+const toField = (cx, cy) => { const r = cv.getBoundingClientRect(); return { x: (cx - r.left - offX) / scale, y: (cy - r.top - offY) / scale }; };
+const sideFor = fx => mode === '1p' ? 0 : (fx < W / 2 ? 0 : 1);
+function humanPaddle(side) { const p = paddles[side]; return p.ai ? null : p; }
+
+cv.addEventListener('pointerdown', e => {
+  ensureAudio();
+  e.preventDefault();
+  const f = toField(e.clientX, e.clientY);
+  if (e.pointerType === 'mouse') { const p = humanPaddle(sideFor(f.x)); if (p) p.ty = clamp(f.y, PH / 2, H - PH / 2); return; }
+  pointers.set(e.pointerId, { side: sideFor(f.x), y: e.clientY });
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+}, { passive: false });
+cv.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') {
+    if (!running || paused) return;
+    const f = toField(e.clientX, e.clientY), p = humanPaddle(sideFor(f.x));
+    if (p) p.ty = clamp(f.y, PH / 2, H - PH / 2);
+    return;
+  }
+  const t = pointers.get(e.pointerId); if (!t) return;
+  e.preventDefault();
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+  const cy = evs && evs.length ? evs[evs.length - 1].clientY : e.clientY;
+  const p = humanPaddle(t.side);
+  if (p && running && !paused) p.ty = clamp(p.ty + (cy - t.y) / scale, PH / 2, H - PH / 2);   // 1:1 relative drag
+  t.y = cy;
+}, { passive: false });
+const endPtr = e => pointers.delete(e.pointerId);
+cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+['gesturestart', 'gesturechange', 'dblclick', 'contextmenu'].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('#help .box')) e.preventDefault(); }, { passive: false });
+
+const keys = {};
+const KB_SPEED = 820;
+function keyboard(dt) {
+  const d = KB_SPEED * dt;
+  const up0 = keys.KeyW, dn0 = keys.KeyS, up1 = keys.ArrowUp, dn1 = keys.ArrowDown;
+  const mv = (p, u, n) => { if (p && (u || n)) p.ty = clamp(p.ty + (n ? d : 0) - (u ? d : 0), PH / 2, H - PH / 2); };
+  if (mode === '1p') mv(paddles[0], up0 || up1, dn0 || dn1);
+  else { mv(humanPaddle(0), up0, dn0); mv(humanPaddle(1), up1, dn1); }
+}
+document.addEventListener('keydown', e => {
+  ensureAudio();
+  const k = e.code;
+  if (['ArrowUp', 'ArrowDown', 'Space'].includes(k)) e.preventDefault();
+  keys[k] = true;
+  if (e.repeat) return;
+  const vis = id => !$(id).classList.contains('hidden');
+  if (vis('help')) { if (k === 'Escape' || e.key === '?' || k === 'KeyH' || k === 'Enter') closeHelp(); return; }
+  if (e.key === '?' || k === 'KeyH') { openHelp(); return; }
+  if (k === 'KeyM') { toggleMute(); return; }
+  if (vis('menu')) { if (k === 'Digit1' || k === 'Numpad1') newGame('1p'); else if (k === 'Digit2' || k === 'Numpad2') newGame('2p'); return; }
+  if (vis('over')) { if (k === 'Enter' || k === 'Space') newGame(); else if (k === 'Escape') toMenu(); return; }
+  if (running && (k === 'KeyP' || k === 'Escape')) { paused ? resume() : pause(); }
+});
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+/* ---------------- Screens / buttons ---------------- */
+const SCREENS = ['menu', 'pause', 'over', 'help'];
+function showScreen(id) { for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
+function pause() { if (!running || paused) return; paused = true; showScreen('pause'); }
+function resume() { if (!running) return; paused = false; showScreen(null); lastT = performance.now(); acc = 0; }
+function toMenu() { running = false; paused = false; phase = 'menu'; $('hud').classList.add('hidden'); showScreen('menu'); }
+function openHelp() {
+  helpFromGame = running;
+  if (running) paused = true;
+  helpPrev = SCREENS.find(s => !$(s).classList.contains('hidden')) || null;
+  showScreen('help');
+}
+let helpPrev = null;
+function closeHelp() {
+  if (helpFromGame && running) showScreen('pause');
+  else showScreen(helpPrev && helpPrev !== 'help' ? helpPrev : 'menu');
+}
+const SPK_ON = '<svg viewBox="0 0 18 18"><path d="M2 7h3l4-3.5v11L5 11H2z" fill="currentColor"/><path d="M11.5 6.2a4 4 0 0 1 0 5.6M13.6 4.2a7 7 0 0 1 0 9.6" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>';
+const SPK_OFF = '<svg viewBox="0 0 18 18"><path d="M2 7h3l4-3.5v11L5 11H2z" fill="currentColor"/><path d="M11.5 6.5l5 5M16.5 6.5l-5 5" stroke="currentColor" stroke-width="1.6"/></svg>';
+function renderMute() { $('hMute').innerHTML = muted ? SPK_OFF : SPK_ON; $('mMute').textContent = muted ? 'SOUND OFF' : 'SOUND ON'; }
+function toggleMute() { muted = !muted; store.set('muted', muted ? '1' : '0'); renderMute(); if (!muted) { ensureAudio(); beep(660, 0.05); } }
+function renderDiff() { for (const b of document.querySelectorAll('#diffRow [data-d]')) b.classList.toggle('sel', b.dataset.d === diff); }
+
+const on = (id, fn) => $(id).addEventListener('click', e => { ensureAudio(); fn(e); });
+on('b1p', () => newGame('1p'));
+on('b2p', () => newGame('2p'));
+for (const b of document.querySelectorAll('#diffRow [data-d]'))
+  b.addEventListener('click', () => { ensureAudio(); diff = b.dataset.d; store.set('diff', diff); renderDiff(); });
+on('mMute', toggleMute); on('hMute', toggleMute);
+on('mHelp', openHelp); on('hHelp', openHelp); on('helpClose', closeHelp);
+on('hPause', pause); on('pResume', resume);
+on('pRestart', () => newGame()); on('pMenu', toMenu);
+on('oAgain', () => newGame()); on('oMenu', toMenu);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+function checkOrientation() {
+  const portrait = touchy() && window.innerHeight > window.innerWidth;
+  $('rotate').classList.toggle('hidden', !portrait);
+  if (portrait) pause();
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+
+/* ---------------- Rendering ---------------- */
+const FONT = { 0: ['111', '101', '101', '101', '111'], 1: ['110', '010', '010', '010', '111'], 2: ['111', '001', '111', '100', '111'],
+  3: ['111', '001', '111', '001', '111'], 4: ['101', '101', '111', '001', '001'], 5: ['111', '100', '111', '001', '111'],
+  6: ['111', '100', '111', '101', '111'], 7: ['111', '001', '001', '001', '001'], 8: ['111', '101', '111', '101', '111'],
+  9: ['111', '101', '111', '001', '111'] };
+function drawNumber(n, cx, y, cell) {
+  const s = String(n), dw = cell * 3, gap = cell, total = s.length * dw + (s.length - 1) * gap;
+  let x = cx - total / 2;
+  for (const ch of s) {
+    const g = FONT[ch];
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) if (g[r][c] === '1') ctx.fillRect(x + c * cell, y + r * cell, cell, cell);
+    x += dw + gap;
+  }
+}
+function render(alpha) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
+
+  // court edges (subtle) and centre line
+  ctx.fillStyle = 'rgba(255,255,255,.18)';
+  ctx.fillRect(0, 0, W, 2); ctx.fillRect(0, H - 2, W, 2);
+  ctx.fillStyle = 'rgba(255,255,255,.45)';
+  for (let y = 10; y < H; y += 26) ctx.fillRect(W / 2 - 2.5, y, 5, 13);
+
+  // scores
+  ctx.fillStyle = '#fff';
+  drawNumber(score[0], W / 4, 46, 9);
+  drawNumber(score[1], W * 3 / 4, 46, 9);
+  if (phase !== 'menu') {
+    ctx.fillStyle = 'rgba(255,255,255,.4)';
+    ctx.font = '700 13px ui-monospace,Menlo,Consolas,monospace'; ctx.textAlign = 'center';
+    const lab = mode === '1p' ? ['YOU', 'CPU · ' + diff.toUpperCase()] : ['P1', 'P2'];
+    ctx.fillText(lab[0], W / 4, 112); ctx.fillText(lab[1], W * 3 / 4, 112);
+  }
+
+  // paddles
+  ctx.fillStyle = '#fff';
+  for (const p of paddles) ctx.fillRect(p.x, p.y - PH / 2, PW, PH);
+
+  // ball
+  const show = phase === 'play' || (phase === 'serve' && Math.floor(phaseT * 7) % 2 === 0) || phase === 'menu';
+  if (show && phase !== 'menu') {
+    const bx = ball.px + (ball.x - ball.px) * alpha, by = ball.py + (ball.y - ball.py) * alpha;
+    if (phase === 'play') {
+      for (let i = 0; i < trail.length; i++) {
+        const t = trail[i], k = (i + 1) / (trail.length + 1);
+        ctx.fillStyle = 'rgba(255,255,255,' + (0.22 * k).toFixed(3) + ')';
+        const s = BR * (0.45 + 0.45 * k);
+        ctx.fillRect(t.x - s, t.y - s, s * 2, s * 2);
+      }
+    }
+    const rot = ball.prot + (ball.rot - ball.prot) * alpha;
+    const q = ball.sq * 0.32;
+    const sx = ball.sqAxis === 0 ? 1 - q : 1 + q * 0.7, sy = ball.sqAxis === 0 ? 1 + q * 0.7 : 1 - q;
+    ctx.save(); ctx.translate(bx, by); ctx.scale(sx, sy); ctx.rotate(rot);
+    ctx.fillStyle = '#fff'; ctx.fillRect(-BR, -BR, BR * 2, BR * 2);
+    ctx.restore();
+  }
+}
+
+/* ---------------- Main loop: fixed 240 Hz steps, rendered at display rate ---------------- */
+let lastT = performance.now(), acc = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  let fdt = (now - lastT) / 1000; lastT = now;
+  if (fdt > 0.1) fdt = 0.1; if (fdt < 0) fdt = 0;
+  let alpha = 1;
+  if (running && !paused) {
+    keyboard(fdt);
+    acc += fdt;
+    const n = Math.floor(acc / DT); acc -= n * DT;
+    const starts = paddles.map(p => p.y);
+    for (const p of paddles) if (!p.ai) p.ty = clamp(p.ty, PH / 2, H - PH / 2);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < 2; j++) {        // human paddles reach the finger by the end of this frame's steps
+        const p = paddles[j];
+        if (!p.ai) { p.prevY = p.y; p.y = starts[j] + (p.ty - starts[j]) * (i + 1) / n; }
+      }
+      step();
+    }
+    alpha = acc / DT;
+  }
+  render(alpha);
+}
+
+/* ---------------- Test hooks (harmless in normal play) ---------------- */
+window.__pb = {
+  get ball() { return ball; }, get paddles() { return paddles; }, get score() { return score; },
+  get phase() { return phase; }, get W() { return W; }, LEVELS, step, predict, aiInit, newGame,
+  setScore(a, b) { score = [a, b]; },
+  /* simulate a full CPU-vs-CPU match headlessly; returns final score */
+  simMatch(leftLevel, rightLevel, maxSec = 1800) {
+    const wasRunning = running; running = false;
+    score = [0, 0]; aiInit(paddles[0], leftLevel); aiInit(paddles[1], rightLevel);
+    startServe(0.3); let hits = 0, maxSpeed = 0, tunnels = 0;
+    const steps = maxSec / DT;
+    for (let i = 0; i < steps && phase !== 'done' && phase !== 'over'; i++) {
+      const s0 = ball.speed, oldX = ball.x; step();
+      if (ball.speed > s0) hits++;
+      maxSpeed = Math.max(maxSpeed, ball.speed);
+      // tunnelling check: ball centre must never be inside a paddle rectangle after a step
+      for (const p of paddles) if (ball.x > p.x && ball.x < p.x + PW && Math.abs(ball.y - p.y) < PH / 2 && phase === 'play') tunnels++;
+    }
+    const res = { score: score.slice(), hits, maxSpeed: Math.round(maxSpeed), tunnels, minutes: +(simT / 60).toFixed(1) };
+    paddles[0].ai = null; paddles[1].ai = null;
+    score = [0, 0]; phase = 'menu'; startServe(0); phase = 'menu';
+    running = wasRunning; return res;
+  }
+};
+
+/* ---------------- Boot ---------------- */
+renderMute(); renderDiff(); resize();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
